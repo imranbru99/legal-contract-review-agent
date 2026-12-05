@@ -1,0 +1,259 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  title        String   @default("")
+  department   String   @default("")
+  phone        String   @default("")
+  theme        String   @default("system")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  contractsOwned      Contract[]         @relation("ContractOwner")
+  assignmentsReceived ReviewAssignment[] @relation("AssignmentAssignee")
+  assignmentsMade     ReviewAssignment[] @relation("AssignmentAssigner")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  flagsResolved       RiskFlag[]         @relation("FlagResolver")
+  mediaAssets         MediaAsset[]
+  blogPosts           BlogPost[]
+
+  @@index([roleId])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String
+  system      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Contract {
+  id            String             @id @default(cuid())
+  title         String
+  counterparty  String
+  type          String
+  status        String             @default("draft")
+  effectiveDate DateTime?
+  renewalDate   DateTime?
+  rawText       String
+  ownerId       String
+  owner         User               @relation("ContractOwner", fields: [ownerId], references: [id])
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  clauses       Clause[]
+  flags         RiskFlag[]
+  assignments   ReviewAssignment[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([renewalDate])
+  @@index([type])
+}
+
+model Clause {
+  id         String     @id @default(cuid())
+  contractId String
+  contract   Contract   @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  heading    String
+  body       String
+  position   Int
+  flags      RiskFlag[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([contractId, position])
+}
+
+model RiskFlag {
+  id           String   @id @default(cuid())
+  contractId   String
+  contract     Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  clauseId     String?
+  clause       Clause?  @relation(fields: [clauseId], references: [id], onDelete: SetNull)
+  severity     String
+  ruleCode     String
+  explanation  String
+  status       String   @default("open")
+  note         String   @default("")
+  resolvedById String?
+  resolvedBy   User?    @relation("FlagResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([contractId])
+  @@index([clauseId])
+  @@index([severity, status])
+  @@index([ruleCode])
+}
+
+model PlaybookRule {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  title     String
+  pattern   String
+  severity  String
+  guidance  String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ReviewAssignment {
+  id         String    @id @default(cuid())
+  contractId String
+  contract   Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  assigneeId String
+  assignee   User      @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
+  assignerId String
+  assigner   User      @relation("AssignmentAssigner", fields: [assignerId], references: [id])
+  status     String    @default("pending")
+  dueDate    DateTime?
+  note       String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([contractId])
+  @@index([assigneeId])
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  href      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String   @default("")
+  metadata   String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
+}
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  filename     String
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model BlogPost {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  title       String
+  excerpt     String
+  content     String
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  authorId    String?
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  company   String   @default("")
+  subject   String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model Testimonial {
+  id        String  @id @default(cuid())
+  quote     String
+  author    String
+  role      String
+  company   String
+  published Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model PricingPlan {
+  id          String  @id @default(cuid())
+  name        String
+  priceCents  Int
+  interval    String
+  description String
+  features    String
+  highlighted Boolean @default(false)
+  sortOrder   Int     @default(0)
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  type       String
+  payload    String
+  status     String    @default("pending")
+  attempts   Int       @default(0)
+  lastError  String    @default("")
+  runAt      DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, runAt])
+  @@index([type])
+}
